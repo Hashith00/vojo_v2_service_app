@@ -4,8 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../data/mock_rides_data.dart';
 import '../widgets/ride_list_item.dart';
+import '../../data/services/ride_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -17,13 +17,63 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   final MapController _mapController = MapController();
+  final _rideService = RideService();
+  List<dynamic> _availableRides = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchAvailableRides();
+  }
+
+  Future<void> _fetchAvailableRides() async {
+    try {
+      final rides = await _rideService.getAvailableRides();
+      if (mounted) {
+        setState(() {
+          _availableRides = rides;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to load rides: $e')));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final currentRide = MockRidesData.unassignedRides[_currentIndex];
-    final routePoints = currentRide['route'] as List<LatLng>? ?? [];
-    final pickup = currentRide['pickupLocation'] as LatLng?;
-    final dropoff = currentRide['dropoffLocation'] as LatLng?;
+    // Use first ride for map center if available, else default
+    final currentRide = _availableRides.isNotEmpty
+        ? _availableRides[_currentIndex]
+        : null;
+
+    // Parse coordinates from ride data
+    // API returns flat structure: pickup_lat, pickup_lng, etc.
+    final pickup = currentRide != null
+        ? LatLng(
+            (currentRide['pickup_lat'] as num).toDouble(),
+            (currentRide['pickup_lng'] as num).toDouble(),
+          )
+        : null;
+    final dropoff = currentRide != null
+        ? LatLng(
+            (currentRide['dropoff_lat'] as num).toDouble(),
+            (currentRide['dropoff_lng'] as num).toDouble(),
+          )
+        : null;
+
+    // Simple route line (straight line for now)
+    final routePoints = pickup != null && dropoff != null
+        ? [pickup, dropoff]
+        : <LatLng>[];
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
@@ -39,6 +89,10 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: Colors.white.withOpacity(0.9),
         elevation: 0,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: AppColors.textPrimary),
+            onPressed: _fetchAvailableRides,
+          ),
           IconButton(
             icon: const Icon(
               Icons.person_outline,
@@ -101,66 +155,104 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           // Ride Cards Section (Bottom Overlap)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: 350, // Fixed height for the card area
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors
-                    .transparent, // Transparent to let map show through corners if needed, but cards have their own background
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(30),
+          if (_isLoading)
+            const Center(child: CircularProgressIndicator())
+          else if (_availableRides.isEmpty)
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.9),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
-                    blurRadius: 10,
-                    offset: const Offset(0, -5),
-                  ),
-                ],
+                child: const Text('No available rides found'),
               ),
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(30),
+            )
+          else
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 350, // Fixed height for the card area
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.transparent,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(30),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.1),
+                      blurRadius: 10,
+                      offset: const Offset(0, -5),
+                    ),
+                  ],
                 ),
-                child: PageView.builder(
-                  controller: PageController(viewportFraction: 0.9),
-                  itemCount: MockRidesData.unassignedRides.length,
-                  onPageChanged: (index) {
-                    setState(() {
-                      _currentIndex = index;
-                    });
-                    final newRide = MockRidesData.unassignedRides[index];
-                    final newPickup = newRide['pickupLocation'] as LatLng?;
-                    if (newPickup != null) {
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(30),
+                  ),
+                  child: PageView.builder(
+                    controller: PageController(viewportFraction: 0.9),
+                    itemCount: _availableRides.length,
+                    onPageChanged: (index) {
+                      setState(() {
+                        _currentIndex = index;
+                      });
+                      final newRide = _availableRides[index];
+                      final newPickup = LatLng(
+                        (newRide['pickup_lat'] as num).toDouble(),
+                        (newRide['pickup_lng'] as num).toDouble(),
+                      );
                       _mapController.move(newPickup, 13.0);
-                    }
-                  },
-                  itemBuilder: (context, index) {
-                    final ride = MockRidesData.unassignedRides[index];
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 16,
-                      ),
-                      child: RideListItem(
-                        ride: ride,
-                        onTap: () {
-                          // The tap action is now handled by the slider for accepting
-                          // But we can still navigate to details if needed, or just accept
-                          context.push(
-                            '/my-rides',
-                          ); // Navigate to My Rides on accept
-                        },
-                      ),
-                    );
-                  },
+                    },
+                    itemBuilder: (context, index) {
+                      final ride = _availableRides[index];
+                      // Map API response to UI model if needed, or pass directly if compatible
+                      // Assuming RideListItem can handle the map or we need to adapt it
+                      // For now passing 'ride' map directly, assuming RideListItem expects a Map
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 16,
+                        ),
+                        child: RideListItem(
+                          ride: ride,
+                          onTap: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            try {
+                              setState(() => _isLoading = true);
+                              await _rideService.acceptRide(ride['id']);
+                              if (mounted) {
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Ride accepted successfully!',
+                                    ),
+                                    backgroundColor: Colors.green,
+                                  ),
+                                );
+                                _fetchAvailableRides(); // Refresh list
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                setState(() => _isLoading = false);
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text('Failed to accept ride: $e'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

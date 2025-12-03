@@ -50,7 +50,12 @@ class RideListItem extends StatelessWidget {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            ride['datetime'] ?? 'Now',
+                            ride['datetime'] ??
+                                (ride['booked_at'] != null
+                                    ? DateTime.fromMillisecondsSinceEpoch(
+                                        (ride['booked_at'] as int) * 1000,
+                                      ).toString().split(' ')[0]
+                                    : 'Now'),
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
                                   fontWeight: FontWeight.bold,
@@ -68,7 +73,8 @@ class RideListItem extends StatelessWidget {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            ride['distance'],
+                            ride['distance'] ??
+                                '${ride['distance_km'] ?? 0} km',
                             style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(fontWeight: FontWeight.bold),
                           ),
@@ -80,7 +86,7 @@ class RideListItem extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          '${ride['currency']} ${ride['price']}',
+                          '${ride['currency'] ?? '\$'} ${ride['price'] ?? ride['estimated_price'] ?? 0}',
                           style: Theme.of(context).textTheme.headlineMedium
                               ?.copyWith(
                                 color: AppColors.primary,
@@ -117,24 +123,24 @@ class RideListItem extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                ride['pickup'],
+                                ride['pickup'] ?? 'Pickup Location',
                                 style: Theme.of(context).textTheme.bodyLarge
                                     ?.copyWith(fontWeight: FontWeight.bold),
                               ),
                               Text(
-                                ride['pickupAddress'],
+                                ride['pickup_address'] ?? 'Unknown Address',
                                 style: Theme.of(context).textTheme.bodyMedium,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               const Gap(16),
                               Text(
-                                ride['dropoff'],
+                                ride['dropoff'] ?? 'Dropoff Location',
                                 style: Theme.of(context).textTheme.bodyLarge
                                     ?.copyWith(fontWeight: FontWeight.bold),
                               ),
                               Text(
-                                ride['dropoffAddress'],
+                                ride['dropoff_address'] ?? 'Unknown Address',
                                 style: Theme.of(context).textTheme.bodyMedium,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,

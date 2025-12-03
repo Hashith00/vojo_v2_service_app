@@ -3,12 +3,60 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../home/data/services/ride_service.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
   @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  final _rideService = RideService();
+  Map<String, dynamic>? _profileData;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchProfile();
+  }
+
+  Future<void> _fetchProfile() async {
+    try {
+      final data = await _rideService.getDriverProfile();
+      if (mounted) {
+        setState(() {
+          _profileData = data;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to load profile: $e')));
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: AppColors.scaffoldBackground,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final name = _profileData?['name'] ?? 'Driver';
+    final email = _profileData?['email'] ?? 'No Email';
+    final vehicleType = _profileData?['vehicle_type_name'] ?? '-';
+    final plateNumber = _profileData?['plate_number'] ?? '-';
+    final color = _profileData?['color'] ?? '-';
+
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
       appBar: AppBar(
@@ -41,15 +89,12 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   const Gap(16),
                   Text(
-                    'John Doe',
+                    name,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  Text(
-                    'john.doe@example.com',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
+                  Text(email, style: Theme.of(context).textTheme.bodyMedium),
                 ],
               ),
             ),
@@ -67,11 +112,11 @@ class ProfileScreen extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  _buildDetailRow(context, 'Vehicle Type', 'Car (Economy)'),
+                  _buildDetailRow(context, 'Vehicle Type', vehicleType),
                   const Divider(height: 24),
-                  _buildDetailRow(context, 'Plate Number', 'CAB-1234'),
+                  _buildDetailRow(context, 'Plate Number', plateNumber),
                   const Divider(height: 24),
-                  _buildDetailRow(context, 'Color', 'White'),
+                  _buildDetailRow(context, 'Color', color),
                 ],
               ),
             ),
@@ -95,8 +140,9 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     title: const Text('Edit Profile'),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      context.push('/profile/edit');
+                    onTap: () async {
+                      await context.push('/profile/edit', extra: _profileData);
+                      _fetchProfile(); // Refresh after edit
                     },
                   ),
                   const Divider(height: 1),
